@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presence Lights</title>
+<style>
+  :root {
+    --bg: #111418; --card: #1c2128; --line: #2d333b;
+    --text: #e6edf3; --dim: #9aa4af; --accent: #3fb950; --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); padding: 20px;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--dim); font-size: 14px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .row + .row { margin-top: 14px; }
+  .label { font-weight: 500; }
+  .label small { display: block; color: var(--dim); font-weight: 400; font-size: 13px; }
+  .state { font-size: 14px; color: var(--dim); }
+  .on { color: var(--accent); font-weight: 600; }
+  .off { color: var(--dim); }
+  button {
+    font: inherit; font-weight: 500; color: var(--text); background: #262c35;
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; cursor: pointer;
+  }
+  button:hover { border-color: #444c56; }
+  button.primary { background: var(--accent); color: #0b1a0e; border-color: var(--accent); }
+  button.active { background: var(--warn); color: #241a02; border-color: var(--warn); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .stat { text-align: center; }
+  .stat b { display: block; font-size: 22px; font-weight: 600; }
+  .stat span { color: var(--dim); font-size: 13px; }
+  .ents { max-height: 160px; overflow: auto; color: var(--dim); font-size: 13px; }
+  .ents div { padding: 2px 0; border-bottom: 1px solid var(--line); }
+  .foot { color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+  <h1>Presence Lights</h1>
+  <div class="sub">Records your lighting and replays it while you're away.</div>
+
+  <div class="card">
+    <div class="row">
+      <div class="label">Recording<small id="rec-note">Learning your light patterns</small></div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <span class="state" id="rec-state">—</span>
+        <button id="rec-btn">Toggle</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">Presence simulation<small>Replay a recent day to look lived-in</small></div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <span class="state" id="sim-state">—</span>
+        <button id="sim-btn" class="primary">Simulate now</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <div class="stat"><b id="s-days">–</b><span>days of data</span></div>
+      <div class="stat"><b id="s-events">–</b><span>events recorded</span></div>
+      <div class="stat"><b id="s-ents">–</b><span>lights watched</span></div>
+      <div class="stat"><b id="s-keep">–</b><span>day window</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label" style="margin-bottom:8px">Watched entities</div>
+    <div class="ents" id="ents">—</div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+
+<script>
+async function api(path, body) {
+  const opt = body ? { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opt);
+  return r.json();
+}
+function render(s) {
+  const rec = document.getElementById("rec-state");
+  rec.textContent = s.recording ? "ON" : "paused";
+  rec.className = "state " + (s.recording ? "on" : "off");
+  document.getElementById("rec-btn").textContent = s.recording ? "Pause" : "Resume";
+
+  const sim = document.getElementById("sim-state");
+  sim.textContent = s.simulating ? "RUNNING" : "idle";
+  sim.className = "state " + (s.simulating ? "on" : "off");
+  const sb = document.getElementById("sim-btn");
+  sb.textContent = s.simulating ? "Stop" : "Simulate now";
+  sb.className = s.simulating ? "active" : "primary";
+
+  document.getElementById("s-days").textContent = s.stats.days_covered;
+  document.getElementById("s-events").textContent = s.stats.events;
+  document.getElementById("s-ents").textContent = s.watched.length;
+  document.getElementById("s-keep").textContent = s.record_days;
+  document.getElementById("ents").innerHTML =
+    s.watched.length ? s.watched.map(e => "<div>"+e+"</div>").join("") : "none yet";
+
+  let foot = "Now: " + s.now + " · jitter ±" + s.jitter_minutes + " min";
+  if (s.away_entity) foot += " · auto via " + s.away_entity;
+  document.getElementById("foot").textContent = foot;
+}
+async function refresh() { render(await api("api/status")); }
+document.getElementById("rec-btn").onclick = async () => {
+  const s = await api("api/status");
+  await api("api/record", { on: !s.recording }); refresh();
+};
+document.getElementById("sim-btn").onclick = async () => {
+  const s = await api("api/status");
+  await api("api/simulate", { on: !s.simulating }); refresh();
+};
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
